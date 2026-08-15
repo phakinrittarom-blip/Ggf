@@ -1,0 +1,258 @@
+local MacLib = loadstring(game:HttpGet("https://github.com/biggaboy212/Maclib/releases/latest/download/maclib.txt"))()
+
+local Window = MacLib:Window({
+	Title = "phakin hub",
+	Subtitle = "Fly · ESP · Push · Speed",
+	Size = UDim2.fromOffset(580, 420),
+	DragStyle = 1,
+	ShowUserInfo = false,
+	Keybind = Enum.KeyCode.RightControl, -- กด RightControl เปิด/ปิด UI
+	AcrylicBlur = true,
+})
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local LP = Players.LocalPlayer
+local Cam = workspace.CurrentCamera
+
+-- Settings
+local S = {
+	Speed = 16,
+	Jump = 50,
+	FlySpeed = 50,
+	PushPower = 150,
+	Fly = false,
+	ESP = false
+}
+
+local BV, BG, FlyConn
+local ESPFolder = Instance.new("Folder")
+ESPFolder.Name = "PhakinESP"
+ESPFolder.Parent = game.CoreGui
+
+-- ==================== ฟังก์ชัน ====================
+local function PushPlayers()
+	local myHRP = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+	if not myHRP then return end
+	for _, plr in pairs(Players:GetPlayers()) do
+		if plr \~= LP and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			local t = plr.Character.HumanoidRootPart
+			t.AssemblyLinearVelocity = (t.Position - myHRP.Position).Unit * S.PushPower + Vector3.new(0, 40, 0)
+		end
+	end
+end
+
+local function StopFly()
+	S.Fly = false
+	if FlyConn then FlyConn:Disconnect() FlyConn = nil end
+	if BV then BV:Destroy() BV = nil end
+	if BG then BG:Destroy() BG = nil end
+	local hum = LP.Character and LP.Character:FindFirstChild("Humanoid")
+	if hum then hum.PlatformStand = false end
+end
+
+local function StartFly()
+	local char = LP.Character
+	if not char then return end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChild("Humanoid")
+	if not hrp or not hum then return end
+
+	StopFly()
+	S.Fly = true
+	hum.PlatformStand = true
+
+	BV = Instance.new("BodyVelocity")
+	BV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+	BV.Velocity = Vector3.zero
+	BV.Parent = hrp
+
+	BG = Instance.new("BodyGyro")
+	BG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+	BG.P = 9e4
+	BG.Parent = hrp
+
+	FlyConn = RunService.RenderStepped:Connect(function()
+		if not S.Fly or not hrp or not hrp.Parent then
+			StopFly()
+			return
+		end
+		BG.CFrame = Cam.CFrame
+		local move = Vector3.zero
+		if UIS:IsKeyDown(Enum.KeyCode.W) then move = move + Cam.CFrame.LookVector end
+		if UIS:IsKeyDown(Enum.KeyCode.S) then move = move - Cam.CFrame.LookVector end
+		if UIS:IsKeyDown(Enum.KeyCode.A) then move = move - Cam.CFrame.RightVector end
+		if UIS:IsKeyDown(Enum.KeyCode.D) then move = move + Cam.CFrame.RightVector end
+		if UIS:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end
+		if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end
+		BV.Velocity = move.Magnitude > 0 and move.Unit * S.FlySpeed or Vector3.zero
+	end)
+end
+
+local function CreateESP(plr)
+	if plr == LP then return end
+	local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+	if ESPFolder:FindFirstChild(plr.Name) then ESPFolder[plr.Name]:Destroy() end
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = plr.Name
+	bb.Adornee = hrp
+	bb.Size = UDim2.new(0, 100, 0, 40)
+	bb.StudsOffset = Vector3.new(0, 3, 0)
+	bb.AlwaysOnTop = true
+	bb.Parent = ESPFolder
+
+	local name = Instance.new("TextLabel")
+	name.Size = UDim2.new(1, 0, 0.5, 0)
+	name.BackgroundTransparency = 1
+	name.Text = plr.Name
+	name.TextColor3 = Color3.fromRGB(0, 170, 255)
+	name.TextStrokeTransparency = 0
+	name.Font = Enum.Font.GothamBold
+	name.TextSize = 14
+	name.Parent = bb
+
+	local dist = Instance.new("TextLabel")
+	dist.Size = UDim2.new(1, 0, 0.5, 0)
+	dist.Position = UDim2.new(0, 0, 0.5, 0)
+	dist.BackgroundTransparency = 1
+	dist.TextColor3 = Color3.new(1, 1, 1)
+	dist.TextStrokeTransparency = 0
+	dist.Font = Enum.Font.Gotham
+	dist.TextSize = 12
+	dist.Parent = bb
+
+	RunService.RenderStepped:Connect(function()
+		if not S.ESP or not hrp.Parent then
+			bb:Destroy()
+			return
+		end
+		local my = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+		if my then
+			dist.Text = math.floor((my.Position - hrp.Position).Magnitude) .. " studs"
+		end
+	end)
+end
+
+local function ApplyMovement()
+	local hum = LP.Character and LP.Character:FindFirstChild("Humanoid")
+	if hum then
+		hum.WalkSpeed = S.Speed
+		hum.JumpPower = S.Jump
+	end
+end
+
+LP.CharacterAdded:Connect(function()
+	task.wait(0.5)
+	ApplyMovement()
+	if S.Fly then StartFly() end
+end)
+
+-- ==================== UI ====================
+local TabGroup = Window:TabGroup()
+
+local MainTab = TabGroup:Tab({ Name = "Main" })
+local PlayerTab = TabGroup:Tab({ Name = "Player" })
+
+local MainSection = MainTab:Section({ Side = "Left" })
+local PlayerSection = PlayerTab:Section({ Side = "Left" })
+
+-- Main
+MainSection:Header({ Name = "Combat / Visual" })
+
+MainSection:Toggle({
+	Name = "บิน (Fly)",
+	Default = false,
+	Callback = function(value)
+		if value then StartFly() else StopFly() end
+	end,
+})
+
+MainSection:Slider({
+	Name = "ความเร็วบิน",
+	Default = 50,
+	Minimum = 20,
+	Maximum = 200,
+	Callback = function(value)
+		S.FlySpeed = value
+	end,
+})
+
+MainSection:Toggle({
+	Name = "ESP",
+	Default = false,
+	Callback = function(value)
+		S.ESP = value
+		ESPFolder:ClearAllChildren()
+		if value then
+			for _, plr in pairs(Players:GetPlayers()) do
+				CreateESP(plr)
+			end
+		end
+	end,
+})
+
+MainSection:Button({
+	Name = "ผลักผู้เล่นทั้งหมด",
+	Callback = function()
+		PushPlayers()
+		Window:Notify({
+			Title = "phakin hub",
+			Description = "ผลักผู้เล่นแล้ว!",
+			Lifetime = 3
+		})
+	end,
+})
+
+MainSection:Slider({
+	Name = "พลังผลัก",
+	Default = 150,
+	Minimum = 50,
+	Maximum = 500,
+	Callback = function(value)
+		S.PushPower = value
+	end,
+})
+
+-- Player
+PlayerSection:Header({ Name = "Movement" })
+
+PlayerSection:Slider({
+	Name = "ความเร็วเดิน",
+	Default = 16,
+	Minimum = 16,
+	Maximum = 200,
+	Callback = function(value)
+		S.Speed = value
+		ApplyMovement()
+	end,
+})
+
+PlayerSection:Slider({
+	Name = "ความสูงการโดด",
+	Default = 50,
+	Minimum = 50,
+	Maximum = 300,
+	Callback = function(value)
+		S.Jump = value
+		ApplyMovement()
+	end,
+})
+
+PlayerSection:Button({
+	Name = "รีเซ็ตความเร็ว/โดด",
+	Callback = function()
+		S.Speed = 16
+		S.Jump = 50
+		ApplyMovement()
+	end,
+})
+
+-- เลือกแท็บแรก
+MainTab:Select()
+
+print("phakin hub (MacLib) โหลดเสร็จแล้ว")
+print("กด RightControl เพื่อเปิด/ปิด UI")
